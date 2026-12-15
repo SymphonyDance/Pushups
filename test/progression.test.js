@@ -4,18 +4,21 @@ import { createServer } from "../server.js";
 import {
   closePool,
   createSession,
-  deleteOwner,
   deleteSession,
   ensureSchema,
   exportSessions,
   getPool,
-  markBackupWarning,
   progression,
 } from "../lib/store.js";
 
 process.env.DATABASE_URL = "postgresql://pompes@127.0.0.1:5432/pompes_test";
+process.env.POMPES_DEV = "1";
 delete process.env.CURSOR_APP_ID;
-delete process.env.VERCEL;
+
+async function wipe(db, userSub) {
+  await db.query("DELETE FROM sessions WHERE user_sub = $1", [userSub]);
+  await db.query("DELETE FROM notices WHERE user_sub = $1", [userSub]);
+}
 
 const OWNERS = ["user:0", "user:test-a", "user:test-b", "user:other"];
 
@@ -26,7 +29,7 @@ describe("progression", { concurrency: 1 }, () => {
   before(async () => {
     const db = getPool();
     await ensureSchema(db);
-    for (const owner of OWNERS) await deleteOwner(db, owner);
+    for (const owner of OWNERS) await wipe(db, owner);
     server = createServer();
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = "http://127.0.0.1:" + server.address().port;
@@ -34,7 +37,7 @@ describe("progression", { concurrency: 1 }, () => {
 
   after(async () => {
     const db = getPool();
-    for (const owner of OWNERS) await deleteOwner(db, owner);
+    for (const owner of OWNERS) await wipe(db, owner);
     if (server) await new Promise((resolve) => server.close(resolve));
     await closePool();
   });
@@ -134,7 +137,11 @@ describe("progression", { concurrency: 1 }, () => {
     assert.match(text, /22/);
     assert.equal(text.includes("287"), false);
 
-    const warned = await fetch(base + "/api/avertissement", { method: "POST" });
+    const warned = await fetch(base + "/api/avertissement", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
     assert.equal(warned.status, 200);
     const after = await fetch(base + "/api/progression?today=" + today);
     const hidden = await after.json();
@@ -145,6 +152,67 @@ describe("progression", { concurrency: 1 }, () => {
       today,
     });
     assert.equal(stillOther.showBackupWarning, true);
+  });
+
+  it("refuse une écriture forgée depuis un autre site", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const missingType = await fetch(base + "/api/seances", {
+      method: "POST",
+      body: JSON.stringify({ sets: [5], performedOn: today }),
+    });
+    assert.equal(missingType.status, 415);
+
+    const crossSite = await fetch(base + "/api/seances", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "sec-fetch-site": "cross-site",
+      },
+      body: JSON.stringify({ sets: [5], performedOn: today }),
+    });
+    assert.equal(crossSite.status, 403);
+
+    const sameSite = await fetch(base + "/api/avertissement", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "sec-fetch-site": "same-site",
+      },
+      body: "{}",
+    });
+    assert.equal(sameSite.status, 403);
+
+    const created = await fetch(base + "/api/seances", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "sec-fetch-site": "same-origin",
+      },
+      body: JSON.stringify({ sets: [7], performedOn: today }),
+    });
+    assert.equal(created.status, 201);
+    const saved = await created.json();
+
+    const bareDelete = await fetch(base + "/api/seances/" + saved.session.id, { method: "DELETE" });
+    assert.equal(bareDelete.status, 415);
+
+    const foreignDelete = await fetch(base + "/api/seances/" + saved.session.id, {
+      method: "DELETE",
+      headers: {
+        "content-type": "application/json",
+        "sec-fetch-site": "cross-site",
+      },
+    });
+    assert.equal(foreignDelete.status, 403);
+
+    const removed = await fetch(base + "/api/seances/" + saved.session.id, {
+      method: "DELETE",
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "sec-fetch-site": "same-origin",
+      },
+    });
+    assert.equal(removed.status, 200);
   });
 
   it("refuse l’export sans identité quand l’app est publiée", async () => {

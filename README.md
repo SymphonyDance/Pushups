@@ -21,14 +21,14 @@ Exporter JSON ou CSV télécharge uniquement les séances de la personne connect
 | `DATABASE_URL` | Obligatoire au démarrage. URL `postgres://` ou `postgresql://` injectée par l’hôte. Ne pas la committer. |
 | `PORT` | Facultatif. 3000 par défaut. |
 | `CURSOR_APP_ID` | Posé par l’hôte. Quand il est présent, un visiteur sans jeton d’identité est refusé. |
-| `VERCEL` | Sa simple présence désactive aussi le visiteur simulé local. |
+| `POMPES_DEV` | Doit valoir `1` pour le visiteur simulé local. Sans cette variable et sans `CURSOR_APP_ID`, le serveur refuse de démarrer. |
 
 Aucun secret n’est demandé en plus de la base de l’app.
 
-En local, sans `CURSOR_APP_ID` ni `VERCEL`, l’identité simulée est David, pour les essais seulement.
+En local, `POMPES_DEV=1` et l’absence de `CURSOR_APP_ID` donnent le visiteur simulé David, pour les essais seulement.
 
 ```bash
 npm install
-DATABASE_URL=postgresql://… npm start
-DATABASE_URL=postgresql://… npm test
+DATABASE_URL=postgresql://… POMPES_DEV=1 npm start
+DATABASE_URL=postgresql://… POMPES_DEV=1 npm test
 ```

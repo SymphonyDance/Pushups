@@ -253,12 +253,14 @@ function addDraft() {
   if (again) again.focus();
 }
 
+const JSON_HEADERS = { "content-type": "application/json" };
+
 async function save() {
   if (!draft.length || !state) return;
   const sets = draft.slice();
   const res = await fetch("/api/seances", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: JSON_HEADERS,
     body: JSON.stringify({ sets, performedOn: state.today }),
   });
   if (!res.ok) {
@@ -291,7 +293,11 @@ function startUndo() {
 }
 
 async function dismissBackup() {
-  const res = await fetch("/api/avertissement", { method: "POST" });
+  const res = await fetch("/api/avertissement", {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: "{}",
+  });
   if (!res.ok) {
     banner = "L’avertissement n’a pas pu être enregistré. Réessaie.";
     render();
@@ -326,7 +332,7 @@ async function undo() {
   clearInterval(undoTimer);
   undoId = null;
   undoLeft = 0;
-  await fetch("/api/seances/" + id, { method: "DELETE" });
+  await fetch("/api/seances/" + id, { method: "DELETE", headers: JSON_HEADERS });
   await load();
 }
 

@@ -10,7 +10,7 @@
   --n700:#605d5d;
   --n800:#444141;
   --pad:16px;
-  --font:"Archivo",system-ui,-apple-system,sans-serif;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 }
 *,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;max-width:100%;overflow-x:clip}

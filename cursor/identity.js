@@ -1,9 +1,9 @@
 // App identity helper, same contract as the platform helper (v3).
 // Tells a private app who the signed-in viewer is.
 // Call requireIdentity(request) in a route. The owner of each row is identity.sub.
-// Locally, with neither CURSOR_APP_ID nor VERCEL set, a request without the
-// header reads as the simulated viewer in ./identity.dev.js. A deployed app
-// never takes that branch.
+// The simulated viewer in ./identity.dev.js is used only when POMPES_DEV=1
+// and CURSOR_APP_ID is unset. A deployed app sets CURSOR_APP_ID and never
+// takes that branch.
 
 import { DEV_VIEWER } from "./identity.dev.js";
 
@@ -92,7 +92,7 @@ function trimmed(value) {
 
 function devViewer() {
   if (typeof process === "undefined") return { verified: false, reason: "missing_header" };
-  if (trimmed(process.env.CURSOR_APP_ID) !== "" || trimmed(process.env.VERCEL) !== "") {
+  if (trimmed(process.env.CURSOR_APP_ID) !== "" || trimmed(process.env.POMPES_DEV) !== "1") {
     return { verified: false, reason: "missing_header" };
   }
   const value = DEV_VIEWER;

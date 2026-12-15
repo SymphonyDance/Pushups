@@ -39,7 +39,7 @@ const SECURITY_HEADERS = {
   "Referrer-Policy": "no-referrer",
   "X-Frame-Options": "DENY",
   "Content-Security-Policy":
-    "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    "default-src 'self'; style-src 'self'; img-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 };
 
 function send(res, status, body, type, extra = {}) {
@@ -108,7 +108,27 @@ async function handle(req, res) {
   send(res, 200, req.method === "HEAD" ? undefined : body, file[1]);
 }
 
+function headerValue(req, name) {
+  const raw = req.headers[name];
+  if (Array.isArray(raw)) return raw.join(", ");
+  return typeof raw === "string" ? raw : "";
+}
+
+function guardWrite(req) {
+  if (req.method !== "POST" && req.method !== "DELETE") return null;
+  const site = headerValue(req, "sec-fetch-site").trim().toLowerCase();
+  if (site !== "" && site !== "same-origin") return { status: 403, error: "forbidden" };
+  const type = headerValue(req, "content-type").split(";")[0].trim().toLowerCase();
+  if (type !== "application/json") return { status: 415, error: "content-type" };
+  return null;
+}
+
 async function handleApi(req, res, url) {
+  const blocked = guardWrite(req);
+  if (blocked) {
+    sendJson(res, blocked.status, { error: blocked.error });
+    return;
+  }
   const identity = await viewer(req);
   const db = getPool();
   const today = acceptToday(url.searchParams.get("today") || undefined);
@@ -239,6 +259,15 @@ if (isMain) {
       "DATABASE_URL manquant ou invalide. Refus de démarrer. "
       + "Les séances vont seulement dans la base Postgres de l'app. "
       + "Aucun stockage local, en mémoire ou public.",
+    );
+    process.exit(1);
+  }
+  const appId = typeof process.env.CURSOR_APP_ID === "string" ? process.env.CURSOR_APP_ID.trim() : "";
+  const dev = typeof process.env.POMPES_DEV === "string" && process.env.POMPES_DEV.trim() === "1";
+  if (!appId && !dev) {
+    console.error(
+      "CURSOR_APP_ID manquant. Refus de démarrer. "
+      + "Le visiteur simulé exige POMPES_DEV=1.",
     );
     process.exit(1);
   }

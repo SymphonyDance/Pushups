@@ -8,10 +8,9 @@ import { databaseUrl } from "../lib/store.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-function startWithout(databaseUrlValue) {
+function startChild(mutate) {
   const env = { ...process.env };
-  if (databaseUrlValue === undefined) delete env.DATABASE_URL;
-  else env.DATABASE_URL = databaseUrlValue;
+  mutate(env);
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ["server.js"], { cwd: root, env });
     let stderr = "";
@@ -27,6 +26,13 @@ function startWithout(databaseUrlValue) {
       clearTimeout(timer);
       resolve({ code, stderr, hung: false });
     });
+  });
+}
+
+function startWithout(databaseUrlValue) {
+  return startChild((env) => {
+    if (databaseUrlValue === undefined) delete env.DATABASE_URL;
+    else env.DATABASE_URL = databaseUrlValue;
   });
 }
 
@@ -55,6 +61,20 @@ describe("démarrage sans base", () => {
     const sqlite = await startWithout("sqlite://local.db");
     assert.notEqual(sqlite.code, 0);
     assert.match(sqlite.stderr, /Aucun stockage local/);
+  });
+
+  it("refuse de démarrer sans CURSOR_APP_ID ni POMPES_DEV=1", async () => {
+    const result = await startChild((env) => {
+      env.DATABASE_URL = "postgresql://pompes@127.0.0.1:5432/pompes_test";
+      delete env.CURSOR_APP_ID;
+      delete env.POMPES_DEV;
+      delete env.VERCEL;
+    });
+    assert.equal(result.hung, false);
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /CURSOR_APP_ID manquant/);
+    assert.match(result.stderr, /POMPES_DEV=1/);
+    assert.equal(result.stderr.includes("VERCEL"), false);
   });
 
   it("ne prévoit aucun repli local dans le serveur", () => {
