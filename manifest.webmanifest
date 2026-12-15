@@ -1,7 +1,8 @@
 {
   "id": "/",
-  "name": "100 Push-Ups",
+  "name": "100 pompes",
   "short_name": "100",
+  "lang": "fr-CA",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
